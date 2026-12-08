@@ -221,10 +221,58 @@
     return strong >= 3 || (strong >= 2 && inter >= 3 && overlap >= 0.35);
   }
 
-  // Rijen staan op submitdatum oplopend: een rij is "niet eerste" als een rij erboven hetzelfde tipt.
+  // ---- Wanneer is een tip ingestuurd? ----
+  const MONTHS = { jan: 0, feb: 1, mrt: 2, maa: 2, mar: 2, apr: 3, mei: 4, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, okt: 9, oct: 9, nov: 10, dec: 11 };
+  function parseSubmitTime(text) {
+    const t = text.toLowerCase().replace(/\s+/g, " ");
+    const now = new Date();
+    const hm = (m, i) => [m[i] ? +m[i] : 0, m[i + 1] ? +m[i + 1] : 0];
+    const fix = (d) => (d > now.getTime() + DAY ? new Date(d).setFullYear(new Date(d).getFullYear() - 1) : d);
+    let m = t.match(/(\d{4})-(\d{2})-(\d{2})[t ](\d{1,2}):(\d{2})/);
+    if (m) return new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]).getTime();
+    m = t.match(/\b(vandaag|gisteren|eergisteren)\b(?:[^0-9]{0,5}(\d{1,2})[:.](\d{2}))?/);
+    if (m) { const d = new Date(); d.setDate(d.getDate() - { vandaag: 0, gisteren: 1, eergisteren: 2 }[m[1]]); d.setHours(...hm(m, 2), 0, 0); return d.getTime(); }
+    m = t.match(/\b(\d{1,2})[-/.](\d{1,2})(?:[-/.](\d{2,4}))?\b(?:[^0-9]{0,5}(\d{1,2})[:.](\d{2}))?/);
+    if (m && +m[2] >= 1 && +m[2] <= 12 && (m[3] || m[4])) {
+      const y = m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : now.getFullYear();
+      const d = new Date(y, m[2] - 1, +m[1], ...hm(m, 4)).getTime();
+      return m[3] ? d : fix(d);
+    }
+    m = t.match(/\b(\d{1,2}) ([a-z]{3})[a-z]*\.?(?: (\d{4}))?(?:[^0-9]{0,5}(\d{1,2})[:.](\d{2}))?/);
+    if (m && m[2] in MONTHS) {
+      const d = new Date(m[3] ? +m[3] : now.getFullYear(), MONTHS[m[2]], +m[1], ...hm(m, 4)).getTime();
+      return m[3] ? d : fix(d);
+    }
+    return null;
+  }
+  function submitTime(r) {
+    if (r.submitted !== undefined) return r.submitted;
+    let found = null;
+    const tc = titleCell(r.tr);
+    const el = r.tr.querySelector("time[datetime], [data-timestamp], [data-time], [data-date]");
+    if (el) {
+      const v = el.getAttribute("datetime") || el.getAttribute("data-timestamp") || el.getAttribute("data-time") || el.getAttribute("data-date");
+      const d = /^\d{9,13}$/.test(v) ? +v * (v.length <= 10 ? 1000 : 1) : Date.parse(v);
+      if (!isNaN(d)) found = d;
+    }
+    for (const c of r.tr.cells) {
+      if (found != null) break;
+      if (c === tc) continue;
+      found = parseSubmitTime(c.textContent) ?? (c.title ? parseSubmitTime(c.title) : null);
+    }
+    return (r.submitted = found);
+  }
+  // Oudste submit eerst. Zonder leesbare submittijd: Tweakers zet de nieuwste bovenaan.
+  function chronological(rows) {
+    const known = rows.every((r) => submitTime(r) != null);
+    return rows.slice().sort((a, b) => known ? submitTime(a) - submitTime(b) || b.index - a.index : b.index - a.index);
+  }
+
+  // Een rij is "niet eerste" als een eerder ingestuurde rij hetzelfde tipt.
   function markDuplicates(rows) {
     let n = 0;
     rows.forEach((r) => { r.group = null; });
+    rows = chronological(rows);
     rows.forEach((r, i) => {
       r.tr.querySelector(".sc-dup")?.remove();
       if (!r.title) r.title = rowTitle(r.tr);
