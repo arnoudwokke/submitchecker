@@ -150,6 +150,8 @@
   const STOP = new Set("een het van voor met dit dat die deze nog niet ook naar over door bij uit als aan zijn wordt worden heeft hebben kan zal zou wil gaat meer the and for with from that this will has have are was its into new nieuwe".split(" "));
   const ROMAN = { ii: "2", iii: "3", iv: "4", vi: "6", vii: "7", viii: "8", ix: "9" };
   const SYN = { executable: "exe", executables: "exe", exes: "exe", playstation: "ps", ps5: "ps5", "6s": "6s" };
+  // Woorden voor een hack of datalek tellen als hetzelfde woord ("Solvari ook gehackt" = "Datalek Solvari").
+  const INCIDENT = /^((ge)?hack(s|t|ed|er|ers)?|hackaanval(len)?|.*datalek(ken)?|cyber(aanval(len)?|incident(en)?|attack(s)?|criminelen)|ransomware(aanval(len)?)?|(data)?(inbraak|inbreuk|breach(es)?)|(uit)?gelekt|leak(ed|s)?|(beveiligings|security)incident(en)?)$/;
   // Gewone woorden waarmee een titel vaak begint: met hoofdletter, maar geen naam.
   const COMMON_START = new Set(("de het een hoe waarom wat wie waar wanneer welke nieuwe nieuw grote groot kleine eerste laatste " +
     "meer minder veel steeds bijna ook nog geen alle onderzoek onderzoekers hackers gebruikers klanten bedrijven overheid " +
@@ -176,6 +178,7 @@
       let w = orig.toLowerCase();
       if (ROMAN[w] && orig === orig.toUpperCase()) w = ROMAN[w];
       w = SYN[w] || w;
+      if (INCIDENT.test(w)) w = "hack";
       if (!((w.length >= 3 || /^\d+$/.test(w) || /^[A-Z0-9]{2,}$/.test(orig)) && !STOP.has(w))) return;
       w = stem(w);
       set.add(w);
