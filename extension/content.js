@@ -240,43 +240,113 @@
       s.textContent = "niet eerste submit";
       s.title = `${why} als eerdere submit:\n${first.title}`;
       titleCell(r.tr).appendChild(s);
-      if (!r.cb.checked) {
-        r.cb.checked = true;
-        r.cb.dispatchEvent(new Event("change", { bubbles: true }));
-        n++;
-      }
     });
-    colourGroups(rows);
     return n;
   }
 
-  // ---- Groepen dubbele submits: zelfde kleur ----
-  const GROUP_COLOURS = ["#e8590c", "#1c7ed6", "#2f9e44", "#ae3ec9", "#f08c00", "#0c8599", "#e64980", "#5c940d", "#7048e8", "#c92a2a"];
-  function colourGroups(rows) {
-    const groups = [];
+  // ---- Groepen op bedrijfsnaam ----
+  const NOT_NAMES = new Set(("januari februari maart april mei juni juli augustus september oktober november december " +
+    "maandag dinsdag woensdag donderdag vrijdag zaterdag zondag nederland belgie europa europese amerika amerikaanse " +
+    "china chinese nederlandse duitse britse eu vs usa").split(" "));
+  // namen (bedrijven, producten, instanties) uit een titel
+  function names(title) {
+    const out = new Set();
+    title.normalize("NFD").replace(/[̀-ͯ]/g, "").split(/[^A-Za-z0-9]+/).filter(Boolean).forEach((orig, i) => {
+      const w = orig.toLowerCase();
+      if (w.length < 3 || /\d/.test(w) || STOP.has(w) || NOT_NAMES.has(w) || COMMON_START.has(w) || INCIDENT.test(w)) return;
+      const isName = /^[A-Z0-9]{2,}$/.test(orig) || /[a-z][A-Z]/.test(orig) || (/^[A-Z]/.test(orig) && i > 0) ||
+        (/^[A-Z]/.test(orig) && i === 0) || INSTITUTIONS.has(stem(w));
+      if (isName) out.add(stem(w));
+    });
+    return out;
+  }
+
+  // Clusters: dubbele submits plus tips met dezelfde naam. Label met de gedeelde naam.
+  function clusterRows(rows) {
+    const parent = new Map(rows.map((r) => [r, r]));
+    const find = (r) => { while (parent.get(r) !== r) r = parent.get(r); return r; };
+    const union = (a, b) => { a = find(a); b = find(b); if (a !== b) parent.set(b, a); };
+    rows.forEach((r) => { if (r.group) union(r.group[0], r); });
+    const byName = new Map();
     rows.forEach((r) => {
-      r.tr.classList.remove("sc-in-group");
-      r.tr.style.removeProperty("--sc-group");
+      r.names = names(r.title);
+      if (r.info && r.info.title) names(r.info.title).forEach((n) => r.names.add(n));
+      r.names.forEach((n) => { if (!byName.has(n)) byName.set(n, []); byName.get(n).push(r); });
+    });
+    byName.forEach((list) => { if (list.length > 1 && list.length <= Math.max(3, rows.length / 3)) list.slice(1).forEach((o) => union(list[0], o)); });
+    const clusters = new Map();
+    rows.forEach((r) => { const k = find(r); if (!clusters.has(k)) clusters.set(k, []); clusters.get(k).push(r); });
+    rows.forEach((r) => { r.cluster = clusters.get(find(r)); });
+    rows.forEach((r) => {
       r.tr.querySelector(".sc-group")?.remove();
-      if (r.group && !groups.includes(r.group)) groups.push(r.group);
+      const c = r.cluster;
+      if (c.length < 2) { r.clusterName = null; return; }
+      if (!c.label) {
+        // naam die in de meeste tips van het cluster voorkomt
+        const count = new Map();
+        c.forEach((o) => o.names.forEach((n) => count.set(n, (count.get(n) || 0) + 1)));
+        const best = [...count].sort((a, b) => b[1] - a[1])[0];
+        const pick = best && best[1] > 1 ? best[0] : null;
+        let label = "zelfde onderwerp";
+        if (pick) {
+          const m = (c[0].title + " " + c.map((o) => o.title).join(" ")).match(new RegExp("\\b(" + pick + "\\w*)", "i"));
+          label = m ? m[1] : pick;
+        }
+        c.label = label;
+      }
+      const tag = document.createElement("span");
+      tag.className = "sc-status sc-group";
+      tag.textContent = `${c.label} · ${c.length} tips`;
+      tag.title = `${c.length} tips over hetzelfde:\n` + c.map((o) => "• " + o.title).join("\n");
+      titleCell(r.tr).appendChild(tag);
     });
-    groups.forEach((g, gi) => {
-      const colour = GROUP_COLOURS[gi % GROUP_COLOURS.length];
-      const nr = gi + 1;
-      const tip = `Groep ${nr} (${g.length} submits):\n` + g.map((o) => "• " + o.title).join("\n");
-      g.forEach((o, k) => {
-        o.groupNr = nr;
-        o.tr.classList.add("sc-in-group");
-        o.tr.style.setProperty("--sc-group", colour);
-        const tag = document.createElement("span");
-        tag.className = "sc-status sc-group";
-        tag.textContent = `groep ${nr} · ${k + 1}/${g.length}`;
-        tag.title = tip;
-        const cell = titleCell(o.tr);
-        const dup = cell.querySelector(".sc-dup");
-        dup ? dup.after(tag) : cell.appendChild(tag);
-      });
+  }
+
+  // ---- Wat is waarschijnlijk een goede tip? ----
+  // Interne score, wordt niet getoond.
+  function score(r) {
+    const dupGroup = r.group ? r.group.length : 1;
+    const related = r.cluster.length - dupGroup;
+    let s = 2 * (dupGroup - 1) + Math.min(related, 3);
+    if (r.age != null) s += r.age >= settings.days ? -3 - Math.min(r.age - settings.days, 3) : 3 - r.age;
+    if (r.feedHit) s -= 6;
+    if (!r.url) s -= 1;
+    return s;
+  }
+  function rateRows(rows) {
+    clusterRows(rows);
+    // per groep dubbele submits telt alleen de eerste submit als tip
+    rows.forEach((r) => {
+      r.score = score(r);
+      r.good = r.score >= 3 && !(r.group && r.group[0] !== r);
+      r.tr.classList.toggle("sc-good", r.good);
+      r.tr.querySelector(".sc-goodtag")?.remove();
+      if (r.good) {
+        const t = document.createElement("span");
+        t.className = "sc-status sc-goodtag";
+        t.textContent = "goede tip";
+        titleCell(r.tr).insertBefore(t, titleCell(r.tr).querySelector(".sc-status"));
+      }
     });
+  }
+  function setChecked(r, on) {
+    if (r.cb.checked === on) return false;
+    r.cb.checked = on;
+    r.cb.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  }
+  // goede tips aanvinken; eerder door ons aangevinkte tips die niet meer goed zijn weer uitvinken
+  function tickGood(rows) {
+    let n = 0;
+    rows.forEach((r) => {
+      if (r.good) { if (setChecked(r, true)) { r.tr.dataset.scTicked = "1"; } n++; }
+      else if (r.tr.dataset.scTicked) { setChecked(r, false); delete r.tr.dataset.scTicked; }
+    });
+    return n;
+  }
+  function tickWeak() {
+    currentRows.forEach((r) => { setChecked(r, !r.good); delete r.tr.dataset.scTicked; });
+    applyView();
   }
 
   // ---- Filter en sortering ----
@@ -296,8 +366,10 @@
         return (ta - tb) * dir || a.index - b.index;
       });
     } else if (settings.sort === "group") {
-      const key = (r) => (r.group ? r.group[0].index : r.index);
-      order.sort((a, b) => key(a) - key(b) || (!!b.group - !!a.group) || a.index - b.index);
+      const key = (r) => (r.cluster ? Math.min(...r.cluster.map((o) => o.index)) : r.index);
+      order.sort((a, b) => key(a) - key(b) || a.index - b.index);
+    } else if (settings.sort === "best") {
+      order.sort((a, b) => (b.good - a.good) || ((b.score ?? 0) - (a.score ?? 0)) || a.index - b.index);
     }
     order.forEach((r) => r.tr.parentNode && r.tr.parentNode.appendChild(r.tr));
     // filteren
@@ -305,7 +377,9 @@
     rows.forEach((r) => {
       const show = settings.filter === "unchecked" ? !r.cb.checked
         : settings.filter === "doubt" ? isDoubt(r)
-        : settings.filter === "group" ? !!r.group
+        : settings.filter === "group" ? !!(r.cluster && r.cluster.length > 1)
+        : settings.filter === "good" ? !!r.good
+        : settings.filter === "weak" ? !r.good
         : true;
       r.tr.classList.toggle("sc-hidden", !show);
       if (!show) hidden++;
@@ -347,6 +421,7 @@
         if ([...r.keys].some((k) => f.keys.has(k))) { hit = f; why = "zelfde bron"; break; }
         if (r.titles.some((a) => similar(a, f.words))) { hit = f; why = "lijkt op"; break; }
       }
+      r.feedHit = !!hit;
       if (!hit) continue;
       const a = document.createElement("a");
       a.className = "sc-status sc-feed";
@@ -356,11 +431,6 @@
       a.rel = "noopener";
       a.title = `${why} Tweakers-artikel:\n${hit.title}${hit.date ? "\n" + hit.date : ""}`;
       titleCell(r.tr).appendChild(a);
-      if (!r.cb.checked) {
-        r.cb.checked = true;
-        r.cb.dispatchEvent(new Event("change", { bubbles: true }));
-        n++;
-      }
     }
     return n;
   }
@@ -374,9 +444,10 @@
     const counter = document.querySelector(".sc-count");
     let done = 0, unknown = 0;
     feedPromise = null; // feed opnieuw ophalen bij elke controle
-    let checked = markDuplicates(rows);
-    checked += await markFeed(rows);
-    const update = () => { counter && (counter.textContent = `${done}/${rows.length} gecontroleerd · ${checked} aangevinkt · ${unknown} onbekend`); if (settings.filter !== "all") applyView(); };
+    let good = 0;
+    markDuplicates(rows);
+    await markFeed(rows);
+    const update = () => { counter && (counter.textContent = `${done}/${rows.length} gecontroleerd · ${unknown} onbekend` + (done === rows.length ? ` · ${good} goede tips` : "")); if (settings.filter !== "all") applyView(); };
     update();
 
     const queue = rows.slice();
@@ -393,12 +464,8 @@
           const d = new Date(res.date);
           const age = daysOld(d);
           const old = age >= settings.days;
+          r.age = age;
           setStatus(r.tr, old ? "sc-old" : "sc-new", `${fmt(d)} · ${age} d${old ? " · oud" : ""}`, `${res.source}\n${res.finalUrl || r.url}`);
-          if (old && !r.cb.checked) {
-            r.cb.checked = true;
-            r.cb.dispatchEvent(new Event("change", { bubbles: true }));
-            checked++;
-          }
         } else {
           setStatus(r.tr, "sc-unknown", "datum onbekend", `${(res && res.error) || "onbekend"}\n${r.url}`);
           unknown++;
@@ -408,8 +475,10 @@
     };
     await Promise.all(Array.from({ length: CONCURRENCY }, worker));
     // nogmaals, nu met de echte artikellinks en -titels
-    checked += markDuplicates(rows);
-    checked += await markFeed(rows);
+    markDuplicates(rows);
+    await markFeed(rows);
+    rateRows(rows);
+    good = tickGood(rows);
     update();
     applyView();
     running = false;
@@ -421,18 +490,22 @@
     const p = document.createElement("div");
     p.className = "sc-panel";
     p.innerHTML = `<strong>Submitchecker</strong>
-      <label>Aanvinken vanaf <input type="number" min="0" class="sc-days"> dagen oud</label>
+      <label title="Oudere artikelen tellen als minder goede tip">Oud vanaf <input type="number" min="0" class="sc-days"> dagen</label>
       <label><input type="checkbox" class="sc-auto"> automatisch bij laden</label>
-      <label title="Vergelijk met de Tweakers-feed en vink submits aan die er al lijken te staan"><input type="checkbox" class="sc-feed-opt"> check Tweakers-feed</label>
+      <label title="Vergelijk met de Tweakers-feed: tips die er al lijken te staan zijn minder goed"><input type="checkbox" class="sc-feed-opt"> check Tweakers-feed</label>
       <button type="button" class="sc-run">Nu controleren</button>
+      <button type="button" class="sc-weak" title="Vinkt alle tips aan die niet als goede tip gemarkeerd zijn, en vinkt de goede tips uit, zodat je ze in één keer kunt verwijderen">Vink alle minder goede tips aan</button>
       <label>Toon <select class="sc-filter">
         <option value="all">alles</option>
         <option value="unchecked">niet aangevinkt</option>
+        <option value="good">goede tips</option>
+        <option value="weak">minder goede tips</option>
         <option value="doubt">twijfelgevallen</option>
-        <option value="group">dubbele groepen</option>
+        <option value="group">groepen</option>
       </select></label>
       <label>Volgorde <select class="sc-sort">
         <option value="page">zoals Tweakers</option>
+        <option value="best">goede tips eerst</option>
         <option value="oldest">oudste artikel eerst</option>
         <option value="newest">nieuwste artikel eerst</option>
         <option value="group">groepen bij elkaar</option>
@@ -458,6 +531,7 @@
       if (e.isTrusted && e.target.matches('input[type="checkbox"]') && settings.filter === "unchecked") setTimeout(applyView, 400);
     });
     p.querySelector(".sc-run").addEventListener("click", (e) => { e.preventDefault(); run(); });
+    p.querySelector(".sc-weak").addEventListener("click", (e) => { e.preventDefault(); if (!running) tickWeak(); });
   }
 
   (async () => {

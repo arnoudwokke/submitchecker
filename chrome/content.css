@@ -10,7 +10,9 @@
 .sc-feed { background: #cfe2ff; color: #084298; text-decoration: none; }
 .sc-feed:hover { text-decoration: underline; }
 .sc-hidden { display: none !important; }
-tr.sc-in-group > td:first-child { box-shadow: inset 5px 0 0 var(--sc-group); }
-tr.sc-in-group > td { background-color: color-mix(in srgb, var(--sc-group) 8%, transparent); }
-.sc-group { background: var(--sc-group); color: #fff; }
+tr.sc-good > td { background-color: #e6f4ea; }
+tr.sc-good > td:first-child { box-shadow: inset 5px 0 0 #2f9e44; }
+.sc-goodtag { background: #2f9e44; color: #fff; font-weight: bold; }
+.sc-group { background: #f1f3f5; color: #495057; border: 1px solid #dee2e6; }
 .sc-panel select { font-size: 12px; }
+.sc-weak { font-weight: bold; }
