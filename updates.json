@@ -11,6 +11,11 @@
           "version": "1.9.2",
           "update_link": "https://raw.githubusercontent.com/arnoudwokke/submitchecker/main/releases/tweakers-submitchecker-1.9.2.xpi",
           "update_hash": "sha256:3fe17716391966a1a0bb8e6692cf72dcc32bf6a6787b0290b8e8d023105c7ab3"
+        },
+        {
+          "version": "1.11.2",
+          "update_link": "https://raw.githubusercontent.com/arnoudwokke/submitchecker/main/releases/tweakers-submitchecker-1.11.2.xpi",
+          "update_hash": "sha256:972f933acf45355af0bf62168e07b73866e8e0bad7088e1ab241143b4d20400a"
         }
       ]
     }
