@@ -9,3 +9,8 @@
 .sc-dup { background: #e2d9f3; color: #432874; }
 .sc-feed { background: #cfe2ff; color: #084298; text-decoration: none; }
 .sc-feed:hover { text-decoration: underline; }
+.sc-hidden { display: none !important; }
+tr.sc-in-group > td:first-child { box-shadow: inset 5px 0 0 var(--sc-group); }
+tr.sc-in-group > td { background-color: color-mix(in srgb, var(--sc-group) 8%, transparent); }
+.sc-group { background: var(--sc-group); color: #fff; }
+.sc-panel select { font-size: 12px; }

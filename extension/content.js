@@ -70,8 +70,9 @@
 
   const DAY = 86400000;
   const CONCURRENCY = 4;
-  let settings = { days: 2, auto: true, feed: true };
+  let settings = { days: 2, auto: true, feed: true, filter: "all", sort: "page" };
   let running = false;
+  let currentRows = [];
 
   const isInternal = (a) => {
     try { return /(^|\.)tweakers\.net$/i.test(new URL(a.href, location.href).hostname); }
@@ -217,6 +218,7 @@
   // Rijen staan op submitdatum oplopend: een rij is "niet eerste" als een rij erboven hetzelfde tipt.
   function markDuplicates(rows) {
     let n = 0;
+    rows.forEach((r) => { r.group = null; });
     rows.forEach((r, i) => {
       r.tr.querySelector(".sc-dup")?.remove();
       if (!r.title) r.title = rowTitle(r.tr);
@@ -230,6 +232,9 @@
         else if (r.titles.some((a) => o.titles.some((b) => similar(a, b)))) { first = o; why = "bijna dezelfde titel"; }
       }
       if (!first) return;
+      if (!first.group) first.group = [first];
+      r.group = first.group;
+      r.group.push(r);
       const s = document.createElement("span");
       s.className = "sc-status sc-dup";
       s.textContent = "niet eerste submit";
@@ -241,7 +246,72 @@
         n++;
       }
     });
+    colourGroups(rows);
     return n;
+  }
+
+  // ---- Groepen dubbele submits: zelfde kleur ----
+  const GROUP_COLOURS = ["#e8590c", "#1c7ed6", "#2f9e44", "#ae3ec9", "#f08c00", "#0c8599", "#e64980", "#5c940d", "#7048e8", "#c92a2a"];
+  function colourGroups(rows) {
+    const groups = [];
+    rows.forEach((r) => {
+      r.tr.classList.remove("sc-in-group");
+      r.tr.style.removeProperty("--sc-group");
+      r.tr.querySelector(".sc-group")?.remove();
+      if (r.group && !groups.includes(r.group)) groups.push(r.group);
+    });
+    groups.forEach((g, gi) => {
+      const colour = GROUP_COLOURS[gi % GROUP_COLOURS.length];
+      const nr = gi + 1;
+      const tip = `Groep ${nr} (${g.length} submits):\n` + g.map((o) => "• " + o.title).join("\n");
+      g.forEach((o, k) => {
+        o.groupNr = nr;
+        o.tr.classList.add("sc-in-group");
+        o.tr.style.setProperty("--sc-group", colour);
+        const tag = document.createElement("span");
+        tag.className = "sc-status sc-group";
+        tag.textContent = `groep ${nr} · ${k + 1}/${g.length}`;
+        tag.title = tip;
+        const cell = titleCell(o.tr);
+        const dup = cell.querySelector(".sc-dup");
+        dup ? dup.after(tag) : cell.appendChild(tag);
+      });
+    });
+  }
+
+  // ---- Filter en sortering ----
+  const isDoubt = (r) => !!r.tr.querySelector(".sc-unknown, .sc-dup, .sc-feed");
+  function applyView() {
+    const rows = currentRows;
+    if (!rows.length) return;
+    // sorteren
+    rows.forEach((r, i) => { if (r.index == null) r.index = i; });
+    const time = (r) => (r.info && r.info.ok ? new Date(r.info.date).getTime() : null);
+    let order = rows.slice().sort((a, b) => a.index - b.index);
+    if (settings.sort === "oldest" || settings.sort === "newest") {
+      const dir = settings.sort === "oldest" ? 1 : -1;
+      order.sort((a, b) => {
+        const ta = time(a), tb = time(b);
+        if (ta == null || tb == null) return (ta == null) - (tb == null) || a.index - b.index;
+        return (ta - tb) * dir || a.index - b.index;
+      });
+    } else if (settings.sort === "group") {
+      const key = (r) => (r.group ? r.group[0].index : r.index);
+      order.sort((a, b) => key(a) - key(b) || (!!b.group - !!a.group) || a.index - b.index);
+    }
+    order.forEach((r) => r.tr.parentNode && r.tr.parentNode.appendChild(r.tr));
+    // filteren
+    let hidden = 0;
+    rows.forEach((r) => {
+      const show = settings.filter === "unchecked" ? !r.cb.checked
+        : settings.filter === "doubt" ? isDoubt(r)
+        : settings.filter === "group" ? !!r.group
+        : true;
+      r.tr.classList.toggle("sc-hidden", !show);
+      if (!show) hidden++;
+    });
+    const h = document.querySelector(".sc-hidden-count");
+    if (h) h.textContent = hidden ? `${hidden} verborgen` : "";
   }
 
   // ---- Staat het al op Tweakers? (vergelijking met de RSS-feed) ----
@@ -299,12 +369,14 @@
     if (running) return;
     running = true;
     const rows = findRows();
+    currentRows.forEach((r) => r.tr.classList.remove("sc-hidden"));
+    currentRows = rows;
     const counter = document.querySelector(".sc-count");
     let done = 0, unknown = 0;
     feedPromise = null; // feed opnieuw ophalen bij elke controle
     let checked = markDuplicates(rows);
     checked += await markFeed(rows);
-    const update = () => counter && (counter.textContent = `${done}/${rows.length} gecontroleerd · ${checked} aangevinkt · ${unknown} onbekend`);
+    const update = () => { counter && (counter.textContent = `${done}/${rows.length} gecontroleerd · ${checked} aangevinkt · ${unknown} onbekend`); if (settings.filter !== "all") applyView(); };
     update();
 
     const queue = rows.slice();
@@ -339,6 +411,7 @@
     checked += markDuplicates(rows);
     checked += await markFeed(rows);
     update();
+    applyView();
     running = false;
   }
 
@@ -352,17 +425,38 @@
       <label><input type="checkbox" class="sc-auto"> automatisch bij laden</label>
       <label title="Vergelijk met de Tweakers-feed en vink submits aan die er al lijken te staan"><input type="checkbox" class="sc-feed-opt"> check Tweakers-feed</label>
       <button type="button" class="sc-run">Nu controleren</button>
-      <span class="sc-count"></span>`;
+      <label>Toon <select class="sc-filter">
+        <option value="all">alles</option>
+        <option value="unchecked">niet aangevinkt</option>
+        <option value="doubt">twijfelgevallen</option>
+        <option value="group">dubbele groepen</option>
+      </select></label>
+      <label>Volgorde <select class="sc-sort">
+        <option value="page">zoals Tweakers</option>
+        <option value="oldest">oudste artikel eerst</option>
+        <option value="newest">nieuwste artikel eerst</option>
+        <option value="group">groepen bij elkaar</option>
+      </select></label>
+      <span class="sc-count"></span>
+      <span class="sc-hidden-count"></span>`;
     table.parentNode.insertBefore(p, table);
     const days = p.querySelector(".sc-days"), auto = p.querySelector(".sc-auto"), feedOpt = p.querySelector(".sc-feed-opt");
+    const filter = p.querySelector(".sc-filter"), sort = p.querySelector(".sc-sort");
+    filter.title = "Twijfelgevallen: datum onbekend, geen bronlink, niet eerste submit of mogelijk al op Tweakers";
     days.value = settings.days; auto.checked = settings.auto; feedOpt.checked = settings.feed !== false;
+    filter.value = settings.filter || "all"; sort.value = settings.sort || "page";
     const save = () => {
-      settings = { days: Math.max(0, parseInt(days.value, 10) || 0), auto: auto.checked, feed: feedOpt.checked };
+      settings = { days: Math.max(0, parseInt(days.value, 10) || 0), auto: auto.checked, feed: feedOpt.checked, filter: filter.value, sort: sort.value };
       api.storage.local.set({ settings }).catch(() => {});
     };
     days.addEventListener("change", save);
     auto.addEventListener("change", save);
     feedOpt.addEventListener("change", save);
+    [filter, sort].forEach((el) => el.addEventListener("change", () => { save(); applyView(); }));
+    // na zelf (uit)vinken het filter bijwerken
+    table.addEventListener("change", (e) => {
+      if (e.isTrusted && e.target.matches('input[type="checkbox"]') && settings.filter === "unchecked") setTimeout(applyView, 400);
+    });
     p.querySelector(".sc-run").addEventListener("click", (e) => { e.preventDefault(); run(); });
   }
 
