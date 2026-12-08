@@ -95,11 +95,17 @@
     return icon ? icon.href : null;
   }
 
+  // Oorspronkelijke volgorde van Tweakers onthouden, ook nadat we de rijen hebben verplaatst.
+  let nextIndex = 0;
   function findRows() {
     return [...document.querySelectorAll("tr")]
       .map((tr) => ({ tr, cb: tr.querySelector('input[type="checkbox"]') }))
       .filter((r) => r.cb && !r.tr.closest("thead") && !r.tr.querySelector("th"))
-      .map((r) => ({ ...r, url: sourceLink(r.tr) }));
+      .map((r) => {
+        if (r.tr.dataset.scIndex == null) r.tr.dataset.scIndex = nextIndex++;
+        return { ...r, url: sourceLink(r.tr), index: +r.tr.dataset.scIndex };
+      })
+      .sort((a, b) => a.index - b.index);
   }
 
   function titleCell(tr) {
@@ -355,7 +361,6 @@
     const rows = currentRows;
     if (!rows.length) return;
     // sorteren
-    rows.forEach((r, i) => { if (r.index == null) r.index = i; });
     const time = (r) => (r.info && r.info.ok ? new Date(r.info.date).getTime() : null);
     let order = rows.slice().sort((a, b) => a.index - b.index);
     if (settings.sort === "oldest" || settings.sort === "newest") {
