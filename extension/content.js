@@ -389,17 +389,8 @@
     r.cb.dispatchEvent(new Event("change", { bubbles: true }));
     return true;
   }
-  // goede tips aanvinken; eerder door ons aangevinkte tips die niet meer goed zijn weer uitvinken
-  function tickGood(rows) {
-    let n = 0;
-    rows.forEach((r) => {
-      if (r.good) { if (setChecked(r, true)) { r.tr.dataset.scTicked = "1"; } n++; }
-      else if (r.tr.dataset.scTicked) { setChecked(r, false); delete r.tr.dataset.scTicked; }
-    });
-    return n;
-  }
   function tickWeak() {
-    currentRows.forEach((r) => { setChecked(r, !r.good); delete r.tr.dataset.scTicked; });
+    currentRows.forEach((r) => setChecked(r, !r.good));
     applyView();
   }
 
@@ -531,7 +522,8 @@
     markDuplicates(rows);
     await markFeed(rows);
     rateRows(rows);
-    good = tickGood(rows);
+    // niets automatisch aanvinken: alleen markeren en tellen
+    good = rows.filter((r) => r.good).length;
     update();
     applyView();
     running = false;

@@ -1,6 +1,6 @@
 # Tweakers Submitchecker
 
-Browserextensie voor de Tweakers submit queue: haalt de bronartikelen op, vinkt submits van 2 dagen of ouder aan en markeert dubbele submits.
+Browserextensie voor de Tweakers submit queue: haalt de bronartikelen op, herkent dubbele submits en markeert de kansrijkste tips. Er wordt niets automatisch aangevinkt.
 
 ## Installeren (Firefox)
 Download [de nieuwste ondertekende versie](https://raw.githubusercontent.com/arnoudwokke/submitchecker/main/releases/tweakers-submitchecker-1.7.1.xpi) en open hem in Firefox. Daarna update de extensie zichzelf.
