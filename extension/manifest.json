@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "Tweakers Submitchecker",
-  "version": "1.11.2",
-  "description": "Haalt de bronartikelen uit de submit queue op, leest de publicatiedatum en vinkt submits van 2 dagen of ouder aan.",
+  "version": "1.12.0",
+  "description": "Haalt de bronartikelen uit de submit queue op, herkent dubbele tips en markeert de tips die het meest kansrijk zijn.",
   "browser_specific_settings": {
     "gecko": {
       "id": "submitchecker@arnoud.local",

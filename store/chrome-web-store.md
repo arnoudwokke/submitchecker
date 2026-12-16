@@ -18,7 +18,7 @@ Op de pagina van de submit queue doet de extensie het volgende:
 - Ze haalt van elke ingestuurde tip het bronartikel op en leest de publicatiedatum.
 - Ze herkent tips over hetzelfde onderwerp, ook als de bronlink of de titel verschilt, en groepeert tips met dezelfde bedrijfsnaam.
 - Ze vergelijkt de tips met de Tweakers-nieuwsfeed, zodat je ziet wat mogelijk al op de site staat.
-- Ze markeert en vinkt de tips aan die het meest kansrijk zijn: recent, vaak ingestuurd en nog niet op Tweakers. Bij dubbele tips telt alleen de oudste submit.
+- Ze markeert de tips die het meest kansrijk zijn (zonder ze aan te vinken): recent, vaak ingestuurd en nog niet op Tweakers. Bij dubbele tips telt alleen de oudste submit.
 - Met één knop vink je alle minder goede tips aan, zodat je ze in één keer kunt verwijderen.
 - Je kunt filteren (goede tips, minder goede tips, niet aangevinkt, twijfelgevallen, groepen) en sorteren (zoals Tweakers, goede tips eerst, op leeftijd van het artikel, groepen bij elkaar).
 
